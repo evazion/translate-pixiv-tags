@@ -1,4 +1,4 @@
-import { IQuery, MutationSummary } from "mutation-summary";
+import { IQuery, MutationSummary, NodeMap } from "mutation-summary";
 import $ from "./dom";
 import { render } from "lit-html";
 import { ADAPTERS, SETTINGS } from "./settings";
@@ -7,6 +7,13 @@ import { TAG_POSITIONS, TAG_SELECTOR } from "./sites/shared";
 import { normalizeProfileUrl } from "./normalize-url";
 import simplifySelector from "./simplify-selector";
 import { addCleanup } from "./lifecycle";
+
+// MutationSummary keeps node ids in a node property with a fixed name, numbered from 1 by each copy
+// of the library. Other userscripts in the same world (e.g. same userscript manager) with
+// their own copy set the same property, so different nodes get the same id: the maps
+// confuse nodes, and the loops in the old parents make `getWasReachable` recurse infinitely.
+// So use our own property name.
+(NodeMap as unknown as { _ID_PROP: symbol })._ID_PROP = Symbol("TPT MutationSummary node ID");
 
 let translators: Adapter[];
 
@@ -98,17 +105,19 @@ async function translateArtistByName(
     artistNames: string[],
     options: TranslationOptionsFull,
 ) {
+    const normalizedNames = artistNames.map((name) => name.trim()).filter(Boolean);
+
     try {
         await translate(
             target,
             "translateArtistByName",
-            artistNames,
+            normalizedNames,
             "tpt-artists",
             "Couldn't find artist",
             options,
         );
     } catch (ex) {
-        console.error("Failed to translate artist", artistNames, "for", target, ex);
+        console.error("Failed to translate artist", normalizedNames, "for", target, ex);
     }
 }
 

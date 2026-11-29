@@ -1,6 +1,7 @@
 import { css } from "@lit/reactive-element";
-import { TAG_POSITIONS } from "./shared";
+import { TAG_POSITIONS, TAG_SELECTOR } from "./shared";
 import { addCss } from "../utils";
+import { addCleanup } from "../lifecycle";
 
 export default function initializeSauceNAO(findAndTranslate: FindAndTranslate) {
     addCss(css`
@@ -47,19 +48,37 @@ export default function initializeSauceNAO(findAndTranslate: FindAndTranslate) {
         "artist by link",
     );
 
+    // store original text of a node, so TPT can translate again after restart
+    const origText = Symbol("original textContent");
+    type ModifiedNode = (ChildNode & { [origText]?: string }) | null;
+
+    addCleanup(() => {
+        document.querySelectorAll(TAG_SELECTOR).forEach((el) => {
+            const node: ModifiedNode = el.nextSibling;
+            if (node && origText in node) {
+                node.textContent = node[origText]!;
+                delete node[origText];
+            }
+        });
+    }, true);
+
     function getFollowingText(el: HTMLElement) {
-        const node = el.nextSibling;
-        // if not a text node
-        if (!node || node.nodeType !== 3) return null;
-        return node.textContent?.trim() ? node.textContent.split(",") : null;
+        const node: ModifiedNode = el.nextSibling;
+        if (!node || node.nodeType !== Node.TEXT_NODE) return null;
+        const text = node[origText] ?? node.textContent;
+        return text?.trim() ? text.split(",") : null;
     }
 
     function cleanUpFollowingText(tag: HTMLElement) {
-        let node = tag.nextSibling;
-        // if not a text node
+        let node: ModifiedNode = tag.nextSibling;
         if (!node || node.nodeType !== Node.TEXT_NODE) return;
 
-        let text = node.textContent ?? "";
+        let text: string;
+        if (origText in node) {
+            text = node[origText]!;
+        } else {
+            text = node[origText] = node.textContent ?? "";
+        }
         for (const el of Array.from(tag.children)) {
             text = text.replace(el.textContent.trim(), "");
         }
@@ -96,20 +115,13 @@ export default function initializeSauceNAO(findAndTranslate: FindAndTranslate) {
         "tags strong",
     );
 
-    const cleanedTags = new WeakSet<HTMLElement>();
-
     findAndTranslate(
         "tag",
         ".resultcontentcolumn br",
         {
             tagPosition: TAG_POSITIONS.afterend,
             toTagName: getFollowingText,
-            // remove the original text only once, the next time it would be other content
-            onadded: (el) => {
-                if (cleanedTags.has(el)) return;
-                cleanedTags.add(el);
-                el.nextSibling?.remove();
-            },
+            onadded: cleanUpFollowingText,
             asyncMode: true,
             classes: "no-brackets",
         },
