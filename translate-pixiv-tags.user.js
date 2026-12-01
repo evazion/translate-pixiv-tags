@@ -6,8 +6,8 @@
 // @description  Translates tags on Pixiv, Nijie, NicoSeiga, Tinami, and BCY to Danbooru tags.
 // @homepageURL  https://github.com/evazion/translate-pixiv-tags
 // @supportURL   https://github.com/evazion/translate-pixiv-tags/issues
-// @updateURL    https://github.com/evazion/translate-pixiv-tags/raw/master/translate-pixiv-tags.user.js
-// @downloadURL  https://github.com/evazion/translate-pixiv-tags/raw/master/translate-pixiv-tags.user.js
+// @downloadURL  https://github.com/evazion/translate-pixiv-tags/releases/latest/download/tpt.user.js
+// @updateURL    https://github.com/evazion/translate-pixiv-tags/releases/latest/download/tpt.meta.js
 // @match        *://*.artstation.com/*
 // @match        *://baraag.net/*
 // @match        *://bsky.app/*
