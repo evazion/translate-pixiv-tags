@@ -1424,6 +1424,18 @@ function intervalNetworkHandler() {
                     QUEUED_NETWORK_REQUESTS.push(request);
                 });
             }
+        if (type === "artist" || type === "url") {
+            while (requests.length) {
+                // the /artist.json endpoint accepts only up to 10 links
+                const bulk = requests.splice(0, 10);
+                const typeParam = requestTools.params(bulk.map((request) => request.item));
+                const params = Object.assign(typeParam, limitParam, CACHE_PARAM);
+                getLong(url, params, bulk, requestTools).catch(() => {
+                    // in case of error return requests to the queue
+                    QUEUED_NETWORK_REQUESTS.push(...bulk);
+                });
+            }
+            
         } else {
             const typeParam = requestTools.params(requests.map((request) => request.item));
             const params = Object.assign(typeParam, limitParam, CACHE_PARAM);
