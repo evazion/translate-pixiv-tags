@@ -24,12 +24,13 @@ const TWITTER_DATA_EVENT = "tpt-twitter-users";
 // Has to be set up before Twitter sends its first requests.
 async function hookTwitterApi() {
     // Runs in the page context, as the userscript can be sandboxed from the page's XHR.
-    // Can't use anything from the userscript, so the found users are sent back via an event.
-    const pageHook = () => {
+    // Can't use anything from the userscript (identifiers are renamed by the minifier),
+    // so everything needed is passed as arguments, and the found users are sent back via an event.
+    const pageHook = (eventName: string) => {
         document.documentElement.dataset.tptHooked = "";
         const sent = new Set();
         /** Finds the users in the parsed GraphQL response and sends the new ones to the userscript */
-        const processResponse = (data: unknown) => {
+        const findAndSendUsers = (data: unknown) => {
             const users: Record<string, string> = {};
             const findUsers = (value: any) => {
                 if (!value || typeof value !== "object") return;
@@ -45,66 +46,94 @@ async function hookTwitterApi() {
                 }
                 for (const child of Object.values(value)) findUsers(child);
             };
-            try {
-                findUsers(data);
-            } catch {}
+            findUsers(data);
             if (Object.keys(users).length === 0) return;
             document.dispatchEvent(
-                new CustomEvent(TWITTER_DATA_EVENT, {
+                new CustomEvent(eventName, {
                     detail: JSON.stringify(users),
                 }),
             );
         };
+        /** Processes the response later, so the page gets the response without a delay */
+        const processResponse = (getData: () => unknown) => {
+            setTimeout(() => {
+                try {
+                    findAndSendUsers(getData());
+                } catch {}
+            });
+        };
+        /** Makes the hook look native for the page's feature detection */
+        const disguise = <F extends Function>(hook: F, original: Function) => {
+            Object.defineProperty(hook, "toString", {
+                value: original.toString.bind(original),
+                configurable: true,
+                writable: true,
+            });
+            return hook;
+        };
 
         // old twitter
         const { open } = XMLHttpRequest.prototype;
-        // @ts-ignore
-        XMLHttpRequest.prototype.open = function hookedOpen(...args) {
-            if (String(args[1]).includes("/graphql/")) {
-                this.addEventListener("load", () => {
-                    if (this.status !== 200) return;
-                    if (this.responseType === "json") {
-                        processResponse(this.response);
-                    } else if (typeof this.response === "string") {
-                        // Not using a JSON.parse reviver, as other scripts may override JSON.parse without it
-                        try {
-                            processResponse(JSON.parse(this.response));
-                        } catch {}
-                    }
-                });
-            }
+        XMLHttpRequest.prototype.open = disguise(function hookedOpen(
+            this: XMLHttpRequest,
+            ...args: [method: string, url: string | URL, ...rest: unknown[]]
+        ) {
+            try {
+                if (String(args[1]).includes("/graphql/")) {
+                    this.addEventListener("load", () => {
+                        if (this.status !== 200) return;
+                        if (this.responseType === "json") {
+                            const data = this.response;
+                            processResponse(() => data);
+                        } else if (typeof this.response === "string") {
+                            const text = this.response;
+                            // Not using a JSON.parse reviver, as other scripts may override JSON.parse without it
+                            processResponse(() => JSON.parse(text));
+                        }
+                    });
+                }
+            } catch {}
             // @ts-ignore
             return open.apply(this, args);
-        };
+        }, open);
 
         // new twitter
         const { fetch } = window;
-        window.fetch = function hookedFetch(this: unknown, ...args: Parameters<typeof fetch>) {
+        window.fetch = disguise(function hookedFetch(
+            this: unknown,
+            ...args: Parameters<typeof fetch>
+        ) {
             const promise = fetch.apply(this, args);
-            const [input] = args;
-            const url = input instanceof Request ? input.url : String(input);
-            if (!url.includes("/graphql/")) return promise;
-            return promise.then((response) => {
-                if (response.status !== 200) return response;
-                const { json } = response;
-                response.json = async function hookedJson(this: Response) {
-                    const data = await json.call(this);
-                    processResponse(data);
-                    return data;
-                };
-                return response;
-            });
-        };
+            try {
+                const [input] = args;
+                const url = input instanceof Request ? input.url : String(input);
+                if (url.includes("/graphql/")) {
+                    // Registered before the page gets the promise, so it runs before the page's
+                    // handlers and `.json()` is wrapped before the page calls it.
+                    // The page gets the original promise.
+                    promise.then(
+                        (response) => {
+                            if (response.status !== 200) return;
+                            const { json } = response;
+                            response.json = disguise(async function hookedJson(this: Response) {
+                                const data = await json.call(this);
+                                processResponse(() => data);
+                                return data;
+                            }, json);
+                        },
+                        () => {}, // the page handles the errors
+                    );
+                }
+            } catch {}
+            return promise;
+        }, fetch);
     };
 
     document.addEventListener(TWITTER_DATA_EVENT, (ev) => {
         const users: Record<string, string> = JSON.parse((ev as CustomEvent).detail);
         for (const [screenName, id] of Object.entries(users)) TWITTER_USER_IDS.set(screenName, id);
     });
-    const scriptCode = `(${pageHook})()`.replaceAll(
-        "TWITTER_DATA_EVENT",
-        `"${TWITTER_DATA_EVENT}"`,
-    );
+    const scriptCode = `(${pageHook})(${JSON.stringify(TWITTER_DATA_EVENT)})`;
     // Inject via blob link which isn't blocked by CSP
     const scriptUrl = URL.createObjectURL(new Blob([scriptCode]));
     try {
@@ -119,7 +148,7 @@ async function hookTwitterApi() {
     } catch {}
     URL.revokeObjectURL(scriptUrl);
     // If the script still didn't run, hope the userscript isn't sandboxed
-    if (!("tptHooked" in document.documentElement.dataset)) pageHook();
+    if (!("tptHooked" in document.documentElement.dataset)) pageHook(TWITTER_DATA_EVENT);
 }
 // Not in initializeTwitter, as Twitter's async scripts may send requests before DOMContentLoaded.
 // On hot updates, the hook and the listener filling `TWITTER_USER_IDS` already exist.

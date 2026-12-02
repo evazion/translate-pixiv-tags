@@ -340,6 +340,8 @@ export const findAndTranslate: FindAndTranslate = function findAndTranslate(
     const { predicate } = fullOptions;
     const canTranslate = (el: HTMLElement) =>
         (typeof selector === "string" ? el.matches(selector) : el === selector) &&
+        // rich text editors break on unknown elements inside, e.g. hashtag links in a composer
+        !el.closest("[contenteditable]:not([contenteditable='false'])") &&
         (!predicate || predicate(el));
 
     const { translate, getData } = {
