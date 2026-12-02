@@ -41,9 +41,25 @@ export default defineConfig(({ mode, command }) => ({
         minifyHTML({
             failOnError: true,
             options: {
-                // the default clean-css breaks nesting https://github.com/lit/lit/issues/5207
                 strategy: {
                     ...defaultStrategy,
+                    minifyHTML(html: string, options: Record<string, unknown> = {}) {
+                        // drop options removed in html-minifier-next@9 that the plugin still sets
+                        const {
+                            processConditionalComments,
+                            removeScriptTypeAttributes,
+                            removeStyleLinkTypeAttributes,
+                            ...rest
+                        } = options;
+                        return defaultStrategy.minifyHTML(html, {
+                            ...rest,
+                            // html-minifier-next@9 dedupes class names and minifies inline styles,
+                            // which breaks the placeholders unless they're marked as ignored fragments
+                            ignoreCustomFragments: [/@TEMPLATE_EXPRESSION_*\(\);/],
+                            trimCustomFragments: true,
+                        });
+                    },
+                    // the default clean-css breaks nesting https://github.com/lit/lit/issues/5207
                     minifyCSS(code: string) {
                         const result = transform({
                             filename: "inline.css",

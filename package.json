@@ -6,7 +6,7 @@
     "dependencies": {
         "@floating-ui/dom": "^1.7.4",
         "@fortawesome/fontawesome-free": "^7.1.0",
-        "@lit-labs/rollup-plugin-minify-html-literals": "^0.1.1",
+        "@lit-labs/rollup-plugin-minify-html-literals": "^0.2.0",
         "@lit/reactive-element": "^2.1.2",
         "esm-env": "^1.2.2",
         "floating-ui": "^5.2.8",
@@ -41,5 +41,8 @@
         "typescript": "^5.9.3",
         "vite": "^8.3.6",
         "vite-plugin-monkey": "^8.1.1"
+    },
+    "overrides": {
+        "html-minifier-next": "^9.1.3"
     }
 }
