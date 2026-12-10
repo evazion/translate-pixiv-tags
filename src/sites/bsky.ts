@@ -11,7 +11,7 @@ export default function initializeBluesky(findAndTranslate: FindAndTranslate) {
     // https://bsky.app/profile/yitsunemelody.bsky.social/post/3l6y6kk5t6t26
     findAndTranslate(
         "tag",
-        "a[id^=radix]",
+        "a[href^='/hashtag/']",
         {
             asyncMode: true,
         },
@@ -36,11 +36,10 @@ export default function initializeBluesky(findAndTranslate: FindAndTranslate) {
     // https://bsky.app/profile/kanikamadayo.bsky.social/post/3l6pnkjfnhq2b
     findAndTranslate(
         "artist",
-        "a[href^='/profile/'][aria-label]+a[href^='/profile/']",
+        "main a[href^='/profile/'][aria-label]+a[href^='/profile/'][href$='.bsky.social']",
         {
             asyncMode: true,
             classes: "inline",
-            toProfileUrl,
             css: css`
                 /* allow for profile name get cropped */
                 a:first-child:has(~ ARTIST_TAG) {
@@ -81,7 +80,7 @@ export default function initializeBluesky(findAndTranslate: FindAndTranslate) {
     // Artist tag in search autocomplete
     findAndTranslate(
         "artist",
-        "a[data-testid^='searchAutoCompleteResult-'] div:nth-child(2) > div:nth-child(2):not(:has(*))",
+        "nav + div[role=listbox] div[role=option] > div > div:nth-child(2) > div:nth-child(2)",
         {
             asyncMode: true,
             toProfileUrl,

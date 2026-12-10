@@ -101,7 +101,7 @@ export default defineConfig(({ mode, command }) => ({
                         : undefined,
                 noframes: true,
                 "run-at": "document-start",
-                sandbox: "DOM",
+                sandbox: mode === "production" ? "DOM" : "raw",
                 match: [
                     "*://*.artstation.com/*",
                     // "*://baraag.net/*",
